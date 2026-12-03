@@ -1,6 +1,0 @@
-{
-  "name": "ruby-mcp-server",
-  "version": "1.0.0",
-  "description": "Serveur MCP pour Ruby CLI (GitHub App OAuth)",
-  "main": "api/mcp.ts"
-}
