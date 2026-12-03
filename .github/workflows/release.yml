@@ -1,0 +1,39 @@
+name: Build & Release Ruby CLI
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [node20-linux-x64, node20-linux-arm64, node20-win-x64, node20-macos-x64, node20-macos-arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm ci && npm install -g pkg
+      - run: pkg . --targets ${{ matrix.target }} --out-path dist-binaries --compress Brotli
+      - run: |
+          case "${{ matrix.target }}" in
+            node20-linux-x64) mv dist-binaries/ruby ruby-linux-x64 ;;
+            node20-linux-arm64) mv dist-binaries/ruby ruby-linux-arm64 ;;
+            node20-win-x64) mv dist-binaries/ruby.exe ruby-win-x64.exe ;;
+            node20-macos-x64) mv dist-binaries/ruby ruby-macos-x64 ;;
+            node20-macos-arm64) mv dist-binaries/ruby ruby-macos-arm64 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with: { name: ruby-${{ matrix.target }}, path: ruby-* }
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist-binaries }
+      - uses: actions/create-release@v1
+        env: { GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} }
+        with: { tag_name: ${{ github.ref }}, release_name: Release ${{ github.ref }}, draft: false, prerelease: false }
+      - uses: actions/upload-release-asset@v1
+        env: { GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} }
+        with: { upload_url: ${{ steps.create_release.outputs.upload_url }}, asset_path: dist-binaries/ruby-linux-x64, asset_name: ruby-linux-x64, asset_content_type: application/octet-stream }
