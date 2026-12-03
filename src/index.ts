@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+import { Command } from 'commander';
+import { startChat } from './cli/chat.js';
+import { cmdModel } from './commands/model.js';
+import { cmdAgent } from './commands/agent.js';
+import { cmdProvider } from './commands/provider.js';
+import { cmdConnect } from './commands/connect.js';
+import { cmdWorkspace } from './commands/workspace.js';
+import { cmdPlugins } from './commands/plugins.js';
+import { showBanner } from './cli/banner.js';
+
+const program = new Command();
+
+program
+  .name('ruby')
+  .description('CLI agent de type Claude Code')
+  .version('1.0.0');
+
+program
+  .command('chat [message]')
+  .alias('c')
+  .description('Démarre une session interactive avec l\'IA')
+  .action(async (msg) => {
+    showBanner();
+    await startChat(msg);
+  });
+
+program.command('model').alias('m').description('Configurer le modèle LLM').action(cmdModel);
+program.command('agent').alias('a').description('Configurer l\'agent et ses compétences').action(cmdAgent);
+program.command('provider').alias('p').description('Configurer le fournisseur LLM').action(cmdProvider);
+program.command('connect [service]').description('Se connecter à un service externe (ex: github)').action(cmdConnect);
+program.command('workspace [path]').description('Sélectionner le workspace du projet').action(cmdWorkspace);
+program.command('plugins [action]').description('Gérer les plugins communautaires').action(cmdPlugins);
+
+program.parse(process.argv);
+
+if (!process.argv.slice(2).length) {
+  showBanner();
+  program.help();
+}
