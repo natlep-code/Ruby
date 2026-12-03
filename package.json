@@ -7,6 +7,7 @@
   },
   "type": "module",
   "scripts": {
+    "postinstall": "tsc",
     "dev": "node --watch src/index.ts",
     "build": "tsc && pkg dist/index.js --out-path dist-binaries --compress Brotli",
     "build:termux": "tsc && pkg dist/index.js --target node20-linux-arm64 --out-path dist-binaries --compress Brotli",
