@@ -8,9 +8,9 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/index.ts",
-    "build": "tsc && pkg . --out-path dist-binaries --compress Brotli",
-    "build:termux": "pkg . --target node20-linux-arm64 --out-path dist-binaries --compress Brotli",
-    "build:all": "pkg . --targets node20-linux-x64,node20-linux-arm64,node20-win-x64,node20-macos-x64,node20-macos-arm64 --out-path dist-binaries --compress Brotli"
+    "build": "tsc && pkg dist/index.js --out-path dist-binaries --compress Brotli",
+    "build:termux": "tsc && pkg dist/index.js --target node20-linux-arm64 --out-path dist-binaries --compress Brotli",
+    "build:all": "tsc && pkg dist/index.js --targets node20-linux-x64,node20-linux-arm64,node20-win-x64,node20-macos-x64,node20-macos-arm64 --out-path dist-binaries --compress Brotli"
   },
   "pkg": {
     "assets": ["src/**/*"],
