@@ -7,6 +7,9 @@ import { cmdProvider } from './commands/provider.js';
 import { cmdConnect } from './commands/connect.js';
 import { cmdWorkspace } from './commands/workspace.js';
 import { cmdPlugins } from './commands/plugins.js';
+import { cmdGitHub } from './commands/github.js';
+import { cmdGitHubPush } from './commands/github.js';
+import { cmdGitHubPr } from './commands/github.js';
 import { showBanner } from './cli/banner.js';
 
 const program = new Command();
@@ -31,6 +34,9 @@ program.command('provider').alias('p').description('Configurer le fournisseur LL
 program.command('connect [service]').description('Se connecter à un service externe (ex: github)').action(cmdConnect);
 program.command('workspace [path]').description('Sélectionner le workspace du projet').action(cmdWorkspace);
 program.command('plugins [action]').description('Gérer les plugins communautaires').action(cmdPlugins);
+program.command('github <owner> <repo>').description('Configure le repo GitHub cible via MCP').action(cmdGitHub);
+program.command('github-push <owner> <repo> <file> <message>').description('Pousse un fichier via MCP GitHub').action(cmdGitHubPush);
+program.command('github-pr <owner> <repo> <title> <body> <head>').description('Crée une Pull Request via MCP GitHub').action(cmdGitHubPr);
 
 program.parse(process.argv);
 
