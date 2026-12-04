@@ -13,7 +13,7 @@ export class MCPClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id, method, params })
     });
-    const json = await res.json();
+    const json: any = await res.json();
     if (json.error) throw new Error(json.error.message || 'MCP error');
     return json.result;
   }
