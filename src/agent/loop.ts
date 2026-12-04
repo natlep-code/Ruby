@@ -31,7 +31,7 @@ registerTool({
     properties: { path: { type: 'string', description: 'Chemin du fichier' } },
     required: ['path']
   },
-  execute: async ({ p }: { p: string }) => {
+  execute: async ({ path: p }) => {
     const content = await fs.readFile(p, 'utf-8');
     return content;
   }
@@ -45,7 +45,7 @@ registerTool({
     properties: { path: { type: 'string', description: 'Chemin du répertoire' } },
     required: ['path']
   },
-  execute: async ({ p }: { p: string }) => {
+  execute: async ({ path: p }) => {
     const entries = await fs.readdir(p, { withFileTypes: true });
     return entries.map(e => (e.isDirectory() ? '[DIR]' : '[FILE]') + ' ' + e.name).join('\n');
   }

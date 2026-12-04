@@ -1,6 +1,7 @@
 import { MCPClient } from '../mcp/client.js';
 import { AgentMemoryStore } from './memory.js';
-import { TaskPlanner, AgentPlan, PlanStep, AgentContext, AgentTool } from './types.js';
+import { TaskPlanner } from './planner.js';
+import { AgentPlan, PlanStep, AgentContext, AgentTool } from './types.js';
 import { RUBY, ruby, gray, green, red, yellow } from '../cli/colors.js';
 
 export class AgentOrchestrator {
@@ -31,7 +32,7 @@ export class AgentOrchestrator {
         properties: { path: { type: 'string', description: 'Chemin du fichier à lire' } },
         required: ['path'],
       },
-      execute: async ({ path }: { path: string }) => {
+      execute: async ({ path }) => {
         const fs = await import('fs/promises');
         const content = await fs.readFile(path, 'utf-8');
         this.memory.addRecentFile(path);
@@ -50,7 +51,7 @@ export class AgentOrchestrator {
         },
         required: ['path', 'content'],
       },
-      execute: async ({ path, content }: { path: string; content: string }) => {
+      execute: async ({ path, content }) => {
         const fs = await import('fs/promises');
         await fs.writeFile(path, content, 'utf-8');
         this.memory.addRecentFile(path);
@@ -66,7 +67,7 @@ export class AgentOrchestrator {
         properties: { path: { type: 'string', description: 'Chemin du répertoire' } },
         required: ['path'],
       },
-      execute: async ({ path }: { path: string }) => {
+      execute: async ({ path }) => {
         const fs = await import('fs/promises');
         const entries = await fs.readdir(path, { withFileTypes: true });
         return entries.map((e) => (e.isDirectory() ? '[DIR]' : '[FILE]') + ' ' + e.name).join('\n');
@@ -84,7 +85,7 @@ export class AgentOrchestrator {
         },
         required: ['branch'],
       },
-      execute: async ({ branch, base = 'main' }: { branch: string; base?: string }) => {
+      execute: async ({ branch, base = 'main' }) => {
         if (!this.context.owner || !this.context.repo) {
           throw new Error('Repo GitHub non configuré. Utilisez /github <owner> <repo>');
         }
@@ -111,7 +112,7 @@ export class AgentOrchestrator {
         },
         required: ['path', 'content', 'message'],
       },
-      execute: async ({ path, content, message, branch = 'main' }: { path: string; content: string; message: string; branch?: string }) => {
+      execute: async ({ path, content, message, branch = 'main' }) => {
         if (!this.context.owner || !this.context.repo) {
           throw new Error('Repo GitHub non configuré. Utilisez /github <owner> <repo>');
         }
@@ -140,7 +141,7 @@ export class AgentOrchestrator {
         },
         required: ['title', 'body', 'head'],
       },
-      execute: async ({ title, body, head, base = 'main' }: { title: string; body: string; head: string; base?: string }) => {
+      execute: async ({ title, body, head, base = 'main' }) => {
         if (!this.context.owner || !this.context.repo) {
           throw new Error('Repo GitHub non configuré. Utilisez /github <owner> <repo>');
         }
@@ -245,7 +246,7 @@ export class AgentOrchestrator {
   }
 
   async runGoal(goal: string, onStep?: (step: PlanStep) => void): Promise<string> {
-    const plan = this.createPlanFromGoal(goal);
+    const plan = await this.createPlanFromGoal(goal);
     return this.executePlan(plan, onStep);
   }
 
@@ -268,7 +269,7 @@ export class AgentOrchestrator {
     });
 
     if (!res.ok) throw new Error('LLM API error: ' + res.status);
-    const json = await res.json();
+    const json: any = await res.json();
     return json.choices?.[0]?.message?.content || 'Pas de réponse';
   }
 

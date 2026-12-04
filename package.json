@@ -3,19 +3,30 @@
   "version": "1.0.0",
   "description": "CLI agent de type Claude Code - mascotte Ruby, couleur #E0115F, MCP, plugins communautaires, interface TUI",
   "bin": {
-    "ruby": "dist/index.js"
+    "ruby": "dist/ruby.cjs"
   },
   "type": "module",
   "scripts": {
-    "postinstall": "tsc",
     "dev": "node --watch src/index.ts",
-    "build": "tsc && pkg dist/index.js --out-path dist-binaries --compress Brotli",
-    "build:termux": "tsc && pkg dist/index.js --target node20-linux-arm64 --out-path dist-binaries --compress Brotli",
-    "build:all": "tsc && pkg dist/index.js --targets node20-linux-x64,node20-linux-arm64,node20-win-x64,node20-macos-x64,node20-macos-arm64 --out-path dist-binaries --compress Brotli"
+    "build": "npm run compile && pkg . --no-bytecode --public-packages \"*\" --public --compress Brotli",
+    "build:termux": "npm run compile && pkg . --no-bytecode --public-packages \"*\" --public --compress Brotli --targets node22-linux-arm64",
+    "build:all": "npm run compile && pkg . --no-bytecode --public-packages \"*\" --public --compress Brotli",
+    "compile": "tsc --noEmit && esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --external:blessed --outfile=dist/ruby.cjs"
   },
   "pkg": {
-    "assets": ["dist/**/*"],
-    "targets": ["node20-linux-x64","node20-linux-arm64","node20-win-x64","node20-macos-x64","node20-macos-arm64"],
+    "scripts": [
+      "node_modules/blessed/lib/**/*.js"
+    ],
+    "assets": [
+      "node_modules/blessed/usr/**/*"
+    ],
+    "targets": [
+      "node22-linux-x64",
+      "node22-linux-arm64",
+      "node22-win-x64",
+      "node22-macos-x64",
+      "node22-macos-arm64"
+    ],
     "outputPath": "dist-binaries"
   },
   "dependencies": {
@@ -30,7 +41,8 @@
     "@types/node": "^20.14.0",
     "@types/blessed": "^0.1.23",
     "typescript": "^5.5.0",
-    "pkg": "^5.8.1"
+    "@yao-pkg/pkg": "^6.0.0",
+    "esbuild": "^0.25.0"
   },
   "engines": {
     "node": ">=18.0.0"

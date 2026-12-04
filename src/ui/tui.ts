@@ -11,12 +11,12 @@ const frames = ['💎', '✨', '💎', '🔮'];
 
 export class RubyTUI {
   private screen: blessed.Widgets.Screen;
-  private input: blessed.Widgets.TextboxElement;
-  private sidebar: blessed.Widgets.BoxElement;
-  private main: blessed.Widgets.BoxElement;
+  private input!: blessed.Widgets.TextboxElement;
+  private sidebar!: blessed.Widgets.BoxElement;
+  private main!: blessed.Widgets.BoxElement;
   private chatBox: blessed.Widgets.ListElement | null = null;
-  private statusBox: blessed.Widgets.BoxElement;
-  private mascotBox: blessed.Widgets.BoxElement;
+  private statusBox!: blessed.Widgets.BoxElement;
+  private mascotBox!: blessed.Widgets.BoxElement;
   private mcp: MCPClient;
   private orchestrator: AgentOrchestrator | null = null;
   private context: AgentContext = { owner: null, repo: null, workspace: process.cwd(), model: '', provider: '' };
@@ -88,21 +88,21 @@ export class RubyTUI {
       tags: true,
     });
 
-    const cmdList = blessed.listbar({
+    blessed.listbar({
       parent: this.sidebar,
       top: 17,
       height: 'shrink',
       border: { type: 'line' },
       style: { fg: RUBY_HEX, border: { fg: RUBY_HEX } },
       items: [
-        { key: 'm', handler: () => this.cmdModel() },
-        { key: 'a', handler: () => this.cmdAgent() },
-        { key: 'p', handler: () => this.cmdProvider() },
-        { key: 'c', handler: () => this.cmdConnect() },
-        { key: 'g', handler: () => this.cmdGitHub() },
-        { key: 'q', handler: () => { this.stopAnimation(); process.exit(0); } },
+        { prefix: 'm', text: 'Modèle', callback: () => this.cmdModel() },
+        { prefix: 'a', text: 'Agent', callback: () => this.cmdAgent() },
+        { prefix: 'p', text: 'Provider', callback: () => this.cmdProvider() },
+        { prefix: 'c', text: 'Connect', callback: () => this.cmdConnect() },
+        { prefix: 'g', text: 'GitHub', callback: () => this.cmdGitHub() },
+        { prefix: 'q', text: 'Quitter', callback: () => { this.stopAnimation(); process.exit(0); } },
       ],
-    });
+    } as any);
 
     this.main = blessed.box({
       parent: this.screen,
@@ -254,7 +254,7 @@ export class RubyTUI {
     this.addMessage('system', `GitHub MCP: ${this.context.owner}/${this.context.repo}`);
   }
 
-  private async runAgent(message: string): void {
+  private async runAgent(message: string): Promise<void> {
     this.isProcessing = true;
     this.startAnimation();
     this.addMessage('system', '🔄 Analyse de la demande...');
