@@ -10,9 +10,10 @@ export class MCPClient {
     const id = ++this.id;
     const res = await fetch(this.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MCP_SECRET || ''}` },
       body: JSON.stringify({ jsonrpc: '2.0', id, method, params })
     });
+    if (res.status === 401) throw new Error('Serveur MCP : accès refusé, vérifiez la variable MCP_SECRET');
     const json: any = await res.json();
     if (json.error) throw new Error(json.error.message || 'MCP error');
     return json.result;
