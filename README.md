@@ -1,13 +1,15 @@
 # Ruby CLI
 
-CLI agent de type Claude Code avec mascotte Ruby (pierre précieuse), couleur #E0115F, commandes slash, MCP, plugins communautaires et binaires pré-compilés pour toutes les plateformes (y compris Termux).
+CLI agent de type Claude Code avec **Agent Autonome v2** (planification, mémoire, auto-correction), mascotte Ruby (pierre précieuse), couleur #E0115F, interface TUI (blessed), MCP GitHub et binaires pré-compilés.
 
 ## 💎 Caractéristiques
 
+- **Interface TUI** style Claude Code (sidebar, chat scrollable, mascotte animée)
+- **Agent Autonome v2** : planification de tâches, mémoire persistante, auto-correction d'erreurs
 - **Couleur principale** : `#E0115F` (ruby)
-- **Mascotte animée** : pierre précieuse ruby quand l'IA écrit
-- **Commandes slash** : `/model`, `/agent`, `/provider`, `/connect`, `/workspace`, `/plugins`
-- **MCP** : ajout de serveurs MCP externes (GitHub, etc.)
+- **Mascotte animée** : 💎 ✨ 💎 🔮 quand l'agent travaille
+- **Commandes slash** : `/model`, `/agent`, `/provider`, `/connect`, `/github`, `/workspace`, `/plugins`, `/memory`, `/exit`
+- **MCP GitHub** : outils MCP via serveur sur Vercel (auth GitHub App JWT)
 - **Plugins communautaires** : registre extensible
 - **Multi-platforme** : Linux x64/arm64 (Termux), Windows, macOS Intel/Apple Silicon
 - **Binaires pré-compilés** via GitHub Actions + `pkg`
@@ -18,7 +20,7 @@ CLI agent de type Claude Code avec mascotte Ruby (pierre précieuse), couleur #E
 # Depuis les releases (binaires pré-compilés)
 curl -L https://github.com/natlep-code/Ruby/releases/latest/download/ruby-linux-x64 -o ruby
 chmod +x ruby
-./ruby chat
+./ruby
 
 # Depuis les sources
 git clone https://github.com/natlep-code/Ruby.git
@@ -30,84 +32,82 @@ npm run dev
 ## 📖 Utilisation
 
 ```bash
-ruby chat "Bonjour, analyse ce projet"
-ruby chat          # session interactive
-ruby model         # configurer le LLM
-ruby agent         # compétences de l'agent
-ruby provider      # fournisseur LLM
-ruby connect github # connexion OAuth GitHub App
-ruby workspace ./mon-projet
-ruby plugins list
+ruby                    # Lance l'interface TUI
+ruby chat               # Lance l'interface TUI
+ruby github-push natlep-code Ruby README.md "Test"
+ruby github-pr natlep-code Ruby "Titre" "Corps" branche
 ```
 
-## 🔗 Connexion GitHub App
+### Commandes dans la TUI
 
-Le serveur MCP sur Vercel gère l'OAuth avec une [GitHub App](https://github.com/settings/apps).
+| Commande | Description |
+|----------|-------------|
+| `/model` | Voir le modèle LLM actuel |
+| `/agent` | Voir les capacités de l'agent |
+| `/provider` | Voir le fournisseur LLM |
+| `/github <owner> <repo>` | Configurer le dépôt GitHub cible |
+| `/workspace <path>` | Définir le workspace |
+| `/plugins` | Gérer les plugins |
+| `/memory` | Voir les fichiers récents en mémoire |
+| `/exit` | Quitter |
 
-Variables d'environnement à configurer sur Vercel :
-- `GITHUB_APP_CLIENT_ID`
-- `GITHUB_APP_CLIENT_SECRET`
+## 🧠 Agent Autonome v2
 
-Flux :
-1. `ruby connect github` ouvre l'URL d'autorisation GitHub
-2. Vous autorisez l'app
-3. Le callback Vercel échange le code contre un token
-4. Le CLI est authentifié pour les opérations MCP GitHub
+L'agent décompose automatiquement votre demande en étapes :
 
-## 📦 Build multi-platforme
+1. **Planification** : décompose la tâche en étapes (lire, écrire, pousser, PR)
+2. **Exécution itérative** : exécute chaque étape avec retry automatique
+3. **Auto-correction** : si une étape échoue, l'agent reformule et réessaie (jusqu'à 3 fois)
+4. **Mémoire** : stocke les faits, fichiers récents et erreurs dans `.ruby-memory.json`
 
-```bash
-# Tous les binaires
-npm run build:all
+Exemple : `"Crée un fichier hello.js et pousse-le sur GitHub"` → l'agent planifie, écrit le fichier, crée une branche, pousse, et peut créer une PR.
 
-# Termux (Android ARM64)
-npm run build:termux
-```
+## 🔗 Serveur MCP (Vercel)
 
-Cibles supportées :
-- `node20-linux-x64`
-- `node20-linux-arm64` (Termux)
-- `node20-win-x64`
-- `node20-macos-x64`
-- `node20-macos-arm64`
+Déployé sur `natlep-code/Server-ruby-app` :
+- URL : `https://server-ruby-kawl6ud65-natlep.vercel.app/api/mcp`
+- Auth : GitHub App (JWT + installation token)
+- Outils : `github_get_file`, `github_create_or_update_file`, `github_create_branch`, `github_create_pull_request`
 
-## 🏗️ Architecture
+Variables d'environnement Vercel configurées : `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `GITHUB_PRIVATE_KEY`.
 
-```
-src/
-  index.ts          # Point d'entrée CLI (commander)
-  cli/
-    chat.ts         # Session interactive
-    colors.ts       # Couleurs #E0115F
-    banner.ts       # Logo + mascotte animée
-  commands/
-    model.ts        # /model
-    agent.ts        # /agent
-    provider.ts     # /provider
-    connect.ts      # /connect github
-    workspace.ts    # /workspace
-    plugins.ts      # /plugins
-  llm/
-    client.ts       # Client LLM streaming
-  agent/
-    loop.ts         # Boucle agent + outils intégrés
-  mcp/
-    registry.ts     # Registre des serveurs MCP
-vercel/
-  mcp-server/
-    api/mcp.ts      # Serveur MCP Vercel (OAuth GitHub)
-```
-
-## 🛠️ Variables d'environnement
+## 📦 Variables d'environnement
 
 | Variable | Description |
 |----------|-------------|
 | `LLM_API_KEY` | Clé API du fournisseur LLM |
 | `LLM_BASE_URL` | URL de base de l'API LLM |
-| `LLM_MODEL` | Modèle par défaut |
-| `GITHUB_APP_CLIENT_ID` | ID de l'app GitHub |
-| `GITHUB_APP_CLIENT_SECRET` | Secret de l'app GitHub |
+| `LLM_MODEL` | Modèle par défaut (ex: `claude-3-5-sonnet`) |
 | `MCP_GITHUB_URL` | URL du serveur MCP GitHub |
+
+## 📦 Build multi-platforme
+
+```bash
+npm run build         # Linux x64
+npm run build:termux  # Android ARM64
+npm run build:all     # Toutes les plateformes
+```
+
+## 🏗️ Architecture
+
+```
+src/
+  index.ts          # Point d'entrée CLI
+  ui/
+    tui.ts          # Interface TUI (blessed) + Agent v2
+  agent/
+    types.ts        # Interfaces (AgentMessage, AgentTool, PlanStep, AgentMemory, AgentContext)
+    memory.ts       # Mémoire persistante (.ruby-memory.json)
+    planner.ts      # Décomposition de tâches
+    orchestrator.ts # Boucle d'exécution + auto-correction
+  mcp/
+    client.ts       # Client MCP JSON-RPC
+  commands/
+    model.ts, agent.ts, provider.ts, connect.ts, workspace.ts, plugins.ts, github.ts
+vercel/             # (dans repo Server-ruby-app)
+  mcp-server/
+    api/mcp.ts      # Serveur MCP avec GitHub App auth
+```
 
 ## 📄 Licence
 
