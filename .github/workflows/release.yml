@@ -29,8 +29,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install pkg
-        run: npm install -g pkg
+      - name: Install pkg and typescript
+        run: npm install -g pkg typescript
+
+      - name: Compile TypeScript
+        run: npx tsc
 
       - name: Build binary ${{ matrix.target }}
         run: pkg dist/index.js --targets ${{ matrix.target }} --out-path dist-binaries --compress Brotli
@@ -45,11 +48,16 @@ jobs:
             node20-macos-arm64) mv dist-binaries/ruby ruby-macos-arm64 ;;
           esac
 
-      - name: Upload binary
+      - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruby-${{ matrix.target }}
-          path: ruby-*
+          path: |
+            ruby-linux-x64
+            ruby-linux-arm64
+            ruby-win-x64.exe
+            ruby-macos-x64
+            ruby-macos-arm64
 
   release:
     needs: build
@@ -61,21 +69,24 @@ jobs:
 
       - name: Create Release
         id: create_release
-        uses: actions/create-release@v1
+        uses: softprops/action-gh-release@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ github.ref }}
-          release_name: Release ${{ github.ref }}
+          name: Release ${{ github.ref }}
           draft: false
           prerelease: false
 
       - name: Upload Release Assets
-        uses: actions/upload-release-asset@v1
+        uses: softprops/action-gh-release@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: dist-binaries/ruby-linux-x64
-          asset_name: ruby-linux-x64
-          asset_content_type: application/octet-stream
+          tag_name: ${{ github.ref }}
+          files: |
+            dist-binaries/ruby-linux-x64
+            dist-binaries/ruby-linux-arm64
+            dist-binaries/ruby-win-x64.exe
+            dist-binaries/ruby-macos-x64
+            dist-binaries/ruby-macos-arm64
