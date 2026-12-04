@@ -1,6 +1,11 @@
 import blessed from 'blessed';
 import chalk from 'chalk';
-import { MCPClient } from '../mcp/client.js';
+import * as fs from 'fs/promises';
+import { login } from '../github/auth.js';
+import { describeRepos, putFile, setRepo } from '../github/repos.js';
+import { loadRepo } from '../github/store.js';
+import { checkUpdate } from '../system/update.js';
+import { uninstall } from '../system/uninstall.js';
 import { AgentOrchestrator } from '../agent/orchestrator.js';
 import { AgentContext } from '../agent/types.js';
 import { RUBY, ruby, rubyBold, gray, green, red, yellow } from '../cli/colors.js';
@@ -17,7 +22,6 @@ export class RubyTUI {
   private chatBox: blessed.Widgets.ListElement | null = null;
   private statusBox!: blessed.Widgets.BoxElement;
   private mascotBox!: blessed.Widgets.BoxElement;
-  private mcp: MCPClient;
   private orchestrator: AgentOrchestrator | null = null;
   private context: AgentContext = { owner: null, repo: null, workspace: process.cwd(), model: '', provider: '' };
   private animationInterval: NodeJS.Timeout | null = null;
@@ -34,21 +38,15 @@ export class RubyTUI {
       autoPadding: true,
     });
 
-    this.mcp = new MCPClient(
-      process.env.MCP_GITHUB_URL || 'https://server-ruby-kawl6ud65-natlep.vercel.app/api/mcp'
-    );
-
     this.context.model = process.env.LLM_MODEL || 'gpt-4o-mini';
     this.context.provider = process.env.LLM_BASE_URL || 'https://api.openai.com';
 
-    this.orchestrator = new AgentOrchestrator(
-      process.env.MCP_GITHUB_URL || 'https://server-ruby-kawl6ud65-natlep.vercel.app/api/mcp',
-      this.context
-    );
+    this.orchestrator = new AgentOrchestrator(this.context);
 
     this.setupLayout();
     this.setupKeybindings();
     this.renderBanner();
+    void loadRepo().then((ref) => ref && this.useRepo(ref.owner, ref.repo));
   }
 
   private setupLayout(): void {
@@ -84,7 +82,7 @@ export class RubyTUI {
       parent: this.sidebar,
       top: 8,
       height: 8,
-      content: gray('Statut: Prêt\nWorkspace: -\nMCP: Connecté\nPlanification: ✓\nAuto-correction: ✓'),
+      content: gray('Statut: Prêt\nWorkspace: -\nGitHub: /connect github\nPlanification: ✓\nAuto-correction: ✓'),
       tags: true,
     });
 
@@ -151,11 +149,12 @@ export class RubyTUI {
       process.exit(0);
     });
 
-    this.input.key(['enter'], async () => {
-      if (this.isProcessing) return;
+    this.input.on('submit', async () => {
       const value = this.input.getValue().trim();
       this.input.clearValue();
-      if (!value) return;
+      this.input.focus();
+      this.screen.render();
+      if (!value || this.isProcessing) return;
       this.addMessage('user', value);
 
       if (value.startsWith('/')) {
@@ -164,20 +163,21 @@ export class RubyTUI {
         await this.runAgent(value);
       }
     });
+    this.input.on('cancel', () => { this.stopAnimation(); process.exit(0); });
 
     this.screen.key(['C-c'], () => process.exit(0));
   }
 
   private renderBanner(): void {
-    this.addMessage('system', rubyBold('Ruby CLI — Agent Autonome v2\nCouleur: #E0115F\nInnovations: Planification, Mémoire, Auto-correction\nTapez votre demande ou utilisez /commandes\n'));
+    this.addMessage('system', rubyBold('Ruby CLI — Agent Autonome v2\nCouleur: #E0115F\nInnovations: Planification, Mémoire, Auto-correction\nTapez votre demande ou /help\n'));
   }
 
   private addMessage(role: 'user' | 'assistant' | 'system', content: string): void {
     if (!this.chatBox) return;
     const prefix = role === 'user' ? gray('> ') : role === 'assistant' ? green('🤖 ') : yellow('⚡ ');
-    const line = prefix + content;
     this.messages.push({ role: role as 'user' | 'assistant', content });
-    this.chatBox.addItem(line);
+    content.split('\n').forEach((line, i) => this.chatBox!.addItem((i ? '   ' : prefix) + line));
+    this.chatBox.select((this.chatBox as any).items.length - 1);
     this.screen.render();
   }
 
@@ -197,19 +197,43 @@ export class RubyTUI {
         this.addMessage('system', `Provider: ${this.context.provider}`);
         break;
       case 'connect':
-        this.addMessage('system', 'Connect: utilisez /github <owner> <repo>');
+        void this.report(async () => {
+          const auth = await login((url, code) => this.addMessage('system', `Ouvrez ${url} et entrez le code : ${code}`));
+          return 'Connecté : ' + auth.login;
+        });
         break;
-      case 'github':
-        if (args.length >= 2) {
-          this.context.owner = args[0];
-          this.context.repo = args[1];
-          if (this.orchestrator) this.orchestrator.setContext(this.context);
-          this.addMessage('system', `Repo GitHub: ${args[0]}/${args[1]}`);
-          this.statusBox!.setContent(gray('Statut: Prêt\nWorkspace: ' + this.context.workspace + '\nMCP: Connecté\nRepo: ' + args[0] + '/' + args[1] + '\nPlanification: ✓\nAuto-correction: ✓'));
-          this.screen.render();
-        } else {
-          this.addMessage('system', 'Usage: /github <owner> <repo>');
+      case 'repository':
+      case 'github': {
+        const target = name === 'github' ? (args.length >= 2 ? `${args[0]}/${args[1]}` : '') : args[0] === 'set' ? args[1] || '' : null;
+        void this.report(async () => {
+          if (target === null) return describeRepos();
+          const ref = await setRepo(target);
+          this.useRepo(ref.owner, ref.repo);
+          return `Dépôt sélectionné : ${ref.owner}/${ref.repo}`;
+        });
+        break;
+      }
+      case 'push':
+        void this.report(async () => {
+          const { owner, repo } = this.context;
+          if (!owner || !repo) throw new Error('Aucun dépôt. Utilisez /repository set pseudo/projet');
+          if (args.length < 2) throw new Error('Usage : /push <fichier> <message>');
+          await putFile({ owner, repo }, args[0], await fs.readFile(args[0], 'utf-8'), args.slice(1).join(' '));
+          return `${args[0]} poussé sur ${owner}/${repo} (branche principale)`;
+        });
+        break;
+      case 'check-update':
+        void this.report(checkUpdate);
+        break;
+      case 'uninstall':
+        if (args[0] !== 'confirm') {
+          this.addMessage('system', 'Pour désinstaller Ruby, tapez : /uninstall confirm');
+          break;
         }
+        void this.report(uninstall);
+        break;
+      case 'help':
+        this.addMessage('system', '/connect github\n/repository\n/repository set pseudo/projet\n/push <fichier> <message>\n/check-update\n/uninstall\n/exit');
         break;
       case 'workspace':
         this.addMessage('system', 'Workspace: ' + (args[0] || process.cwd()));
@@ -230,6 +254,22 @@ export class RubyTUI {
     }
   }
 
+  private useRepo(owner: string, repo: string): void {
+    this.context.owner = owner;
+    this.context.repo = repo;
+    this.orchestrator?.setContext(this.context);
+    this.statusBox.setContent(gray(`Statut: Prêt\nRepo: ${owner}/${repo}\nPlanification: ✓\nAuto-correction: ✓`));
+    this.screen.render();
+  }
+
+  private async report(task: () => Promise<string>): Promise<void> {
+    try {
+      this.addMessage('system', await task());
+    } catch (err) {
+      this.addMessage('system', red('Erreur : ' + (err as Error).message));
+    }
+  }
+
   private cmdModel(): void {
     this.addMessage('system', `Modèle LLM: ${this.context.model}`);
   }
@@ -243,15 +283,15 @@ export class RubyTUI {
   }
 
   private cmdConnect(): void {
-    this.addMessage('system', 'Connectez un dépôt: /github <owner> <repo>');
+    this.addMessage('system', 'Connexion : /connect github, puis /repository');
   }
 
   private cmdGitHub(): void {
     if (!this.context.owner || !this.context.repo) {
-      this.addMessage('system', 'Usage: /github <owner> <repo>');
+      this.addMessage('system', 'Utilisez /repository set pseudo/projet');
       return;
     }
-    this.addMessage('system', `GitHub MCP: ${this.context.owner}/${this.context.repo}`);
+    this.addMessage('system', `GitHub: ${this.context.owner}/${this.context.repo}`);
   }
 
   private async runAgent(message: string): Promise<void> {
@@ -262,18 +302,18 @@ export class RubyTUI {
     try {
       const result = await this.orchestrator!.runGoal(message, (step) => {
         this.addMessage('system', `📋 Étape: ${step.title} — ${step.status}`);
-        this.statusBox!.setContent(gray('Statut: ' + step.status + '\nÉtape: ' + step.title + '\nMCP: Connecté\nPlanification: ✓\nAuto-correction: ✓'));
+        this.statusBox!.setContent(gray('Statut: ' + step.status + '\nÉtape: ' + step.title + '\nGitHub: /connect github\nPlanification: ✓\nAuto-correction: ✓'));
         this.screen.render();
       });
 
       this.stopAnimation();
       this.addMessage('assistant', result);
-      this.statusBox!.setContent(gray('Statut: Terminé\nWorkspace: ' + this.context.workspace + '\nMCP: Connecté\nPlanification: ✓\nAuto-correction: ✓'));
+      this.statusBox!.setContent(gray('Statut: Terminé\nWorkspace: ' + this.context.workspace + '\nGitHub: /connect github\nPlanification: ✓\nAuto-correction: ✓'));
       this.screen.render();
     } catch (err) {
       this.stopAnimation();
       this.addMessage('system', red('Erreur agent: ' + (err as Error).message));
-      this.statusBox!.setContent(gray('Statut: Erreur\nWorkspace: ' + this.context.workspace + '\nMCP: Connecté\nPlanification: ✓\nAuto-correction: ✓'));
+      this.statusBox!.setContent(gray('Statut: Erreur\nWorkspace: ' + this.context.workspace + '\nGitHub: /connect github\nPlanification: ✓\nAuto-correction: ✓'));
       this.screen.render();
     } finally {
       this.isProcessing = false;

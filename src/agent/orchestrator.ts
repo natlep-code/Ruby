@@ -1,11 +1,10 @@
-import { MCPClient } from '../mcp/client.js';
+import { createBranch, createPullRequest, putFile } from '../github/repos.js';
 import { AgentMemoryStore } from './memory.js';
 import { TaskPlanner } from './planner.js';
 import { AgentPlan, PlanStep, AgentContext, AgentTool } from './types.js';
 import { RUBY, ruby, gray, green, red, yellow } from '../cli/colors.js';
 
 export class AgentOrchestrator {
-  private mcp: MCPClient;
   private memory: AgentMemoryStore;
   private planner: TaskPlanner;
   private context: AgentContext;
@@ -13,8 +12,7 @@ export class AgentOrchestrator {
   private maxIterations: number;
   private verbose: boolean;
 
-  constructor(mcpUrl: string, context: AgentContext) {
-    this.mcp = new MCPClient(mcpUrl);
+  constructor(context: AgentContext) {
     this.memory = new AgentMemoryStore();
     this.planner = new TaskPlanner();
     this.context = context;
@@ -76,86 +74,63 @@ export class AgentOrchestrator {
 
     this.registerTool({
       name: 'github_create_branch',
-      description: 'Crée une branche sur GitHub via MCP',
+      description: 'Crée une branche sur GitHub',
       parameters: {
         type: 'object',
         properties: {
           branch: { type: 'string', description: 'Nom de la branche' },
-          base: { type: 'string', description: 'Branche de base (défaut: main)' },
+          base: { type: 'string', description: 'Branche de base (défaut: branche principale)' },
         },
         required: ['branch'],
       },
-      execute: async ({ branch, base = 'main' }) => {
-        if (!this.context.owner || !this.context.repo) {
-          throw new Error('Repo GitHub non configuré. Utilisez /github <owner> <repo>');
-        }
-        await this.mcp.callTool('github_create_branch', {
-          owner: this.context.owner,
-          repo: this.context.repo,
-          branch,
-          base,
-        });
+      execute: async ({ branch, base }) => {
+        await createBranch(this.target(), branch, base);
         return `Branche ${branch} créée`;
       },
     });
 
     this.registerTool({
       name: 'github_create_or_update_file',
-      description: 'Crée ou met à jour un fichier sur GitHub via MCP',
+      description: 'Crée ou met à jour un fichier sur GitHub',
       parameters: {
         type: 'object',
         properties: {
           path: { type: 'string', description: 'Chemin du fichier sur GitHub' },
           content: { type: 'string', description: 'Contenu du fichier' },
           message: { type: 'string', description: 'Message de commit' },
-          branch: { type: 'string', description: 'Branche cible (défaut: main)' },
+          branch: { type: 'string', description: 'Branche cible (défaut: branche principale)' },
         },
         required: ['path', 'content', 'message'],
       },
-      execute: async ({ path, content, message, branch = 'main' }) => {
-        if (!this.context.owner || !this.context.repo) {
-          throw new Error('Repo GitHub non configuré. Utilisez /github <owner> <repo>');
-        }
-        await this.mcp.callTool('github_create_or_update_file', {
-          owner: this.context.owner,
-          repo: this.context.repo,
-          path,
-          content,
-          message,
-          branch,
-        });
+      execute: async ({ path, content, message, branch }) => {
+        await putFile(this.target(), path, content, message, branch);
         return `Fichier poussé sur GitHub: ${path}`;
       },
     });
 
     this.registerTool({
       name: 'github_create_pull_request',
-      description: 'Crée une Pull Request sur GitHub via MCP',
+      description: 'Crée une Pull Request sur GitHub',
       parameters: {
         type: 'object',
         properties: {
           title: { type: 'string', description: 'Titre de la PR' },
           body: { type: 'string', description: 'Description de la PR' },
           head: { type: 'string', description: 'Branche source' },
-          base: { type: 'string', description: 'Branche cible (défaut: main)' },
+          base: { type: 'string', description: 'Branche cible (défaut: branche principale)' },
         },
         required: ['title', 'body', 'head'],
       },
-      execute: async ({ title, body, head, base = 'main' }) => {
-        if (!this.context.owner || !this.context.repo) {
-          throw new Error('Repo GitHub non configuré. Utilisez /github <owner> <repo>');
-        }
-        const result = await this.mcp.callTool('github_create_pull_request', {
-          owner: this.context.owner,
-          repo: this.context.repo,
-          title,
-          body,
-          head,
-          base,
-        });
-        return `PR créée: ${result.html_url || result}`;
+      execute: async ({ title, body, head, base }) => {
+        return 'PR créée: ' + (await createPullRequest(this.target(), title, body, head, base));
       },
     });
+  }
+
+  private target() {
+    const { owner, repo } = this.context;
+    if (!owner || !repo) throw new Error('Aucun dépôt. Utilisez /repository set pseudo/projet');
+    return { owner, repo };
   }
 
   private registerTool(tool: AgentTool): void {

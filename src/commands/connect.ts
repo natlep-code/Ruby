@@ -1,24 +1,20 @@
-import { ruby, yellow, gray, green, red } from '../cli/colors.js';
+import { ruby, gray, green, red } from '../cli/colors.js';
+import { login } from '../github/auth.js';
 
 export async function cmdConnect(service?: string): Promise<void> {
   console.log(ruby('\n💎 /connect — Connexion à un service externe'));
-  if (!service) {
-    console.log(gray('Usage : /connect github'));
-    console.log(gray('Services disponibles : github'));
+  if (service !== 'github') {
+    console.log(gray('Usage : ruby connect github'));
     return;
   }
-
-  if (service === 'github') {
-    const clientId = process.env.GITHUB_APP_CLIENT_ID;
-    if (!clientId) {
-      console.log(red('❌ GITHUB_APP_CLIENT_ID non configuré sur le server Vercel.'));
-      return;
-    }
-    const authUrl = 'https://github.com/login/oauth/authorize?client_id=' + clientId + '&scope=repo,read:user';
-    console.log(green('Ouvrez cette URL dans votre navigateur :'));
-    console.log(ruby(authUrl));
-    console.log(gray('Puis copiez le code d\'autorisation fourni par GitHub.'));
-  } else {
-    console.log(red('Service non supporté : ' + service));
+  try {
+    const auth = await login((url, code) => {
+      console.log(green(`Ouvrez ${url} et entrez le code : ${code}`));
+      console.log(gray('En attente de votre autorisation...'));
+    });
+    console.log(green('✅ Connecté : ' + auth.login));
+  } catch (err) {
+    console.log(red('❌ ' + (err as Error).message));
+    process.exitCode = 1;
   }
 }
