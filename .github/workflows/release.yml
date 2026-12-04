@@ -72,8 +72,46 @@ jobs:
           path: ${{ matrix.file }}
           if-no-files-found: error
 
+  termux:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Inscrire la version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node -e "const fs = require('fs'); const f = 'src/version.ts'; fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/VERSION = '[^']*'/, 'VERSION = \'' + process.env.VERSION + '\''))"
+
+      - name: Compile TypeScript
+        run: npm run compile
+
+      # Termux n'exécute pas les binaires Linux : on livre le JavaScript, lancé par son propre Node.
+      - name: Créer l'archive Termux
+        run: |
+          mkdir -p termux/node_modules
+          cp dist/ruby.cjs termux/
+          cp -r node_modules/blessed termux/node_modules/
+          tar -czf ruby-termux.tar.gz -C termux .
+
+      - name: Upload Termux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruby-termux
+          path: ruby-termux.tar.gz
+          if-no-files-found: error
+
   release:
-    needs: [version, build]
+    needs: [version, build, termux]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
