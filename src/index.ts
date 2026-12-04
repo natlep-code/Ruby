@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
-import { startChat } from './cli/chat.js';
+import { launchTUI } from './ui/tui.js';
 import { cmdModel } from './commands/model.js';
 import { cmdAgent } from './commands/agent.js';
 import { cmdProvider } from './commands/provider.js';
@@ -22,10 +22,13 @@ program
 program
   .command('chat [message]')
   .alias('c')
-  .description('Démarre une session interactive avec l\'IA')
+  .description('Démarre l\'interface TUI Claude-like')
   .action(async (msg) => {
-    showBanner();
-    await startChat(msg);
+    launchTUI();
+    if (msg) {
+      // En mode TUI, le message initial est ignoré (l'UI gère l'input)
+      console.log('Message initial ignoré en mode TUI. Utilisez la barre de saisie.');
+    }
   });
 
 program.command('model').alias('m').description('Configurer le modèle LLM').action(cmdModel);
@@ -42,5 +45,5 @@ program.parse(process.argv);
 
 if (!process.argv.slice(2).length) {
   showBanner();
-  program.help();
+  launchTUI();
 }
